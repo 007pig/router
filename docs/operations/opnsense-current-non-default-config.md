@@ -679,6 +679,7 @@ warp_disabled (network):
   ChatGPT_WARP_DISABLED
   46.62.154.231
   BACKBLAZE_NETWORKS
+  2a01:4f9:c013:a7ce::1
 
 BACKBLAZE_NETWORKS (network):
   206.190.208.0/21
