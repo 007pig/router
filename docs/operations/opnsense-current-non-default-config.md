@@ -1,7 +1,7 @@
 # OPNsense Current Non-Default Configuration
 
 Date: 2026-07-01
-Last updated: 2026-11-17
+Last updated: 2026-12-08
 
 This document records the current non-default OPNsense configuration observed
 from the router. It is an operational inventory, with dated notes for changes
@@ -932,6 +932,21 @@ Firewall/NAT support:
 - WAN allows IPv6 UDP/41641 to the WAN address for direct Tailscale connectivity.
 - Outbound NAT translates Tailscale exit-node IPv4 traffic from
   `100.64.0.0/10` to the WAN address.
+
+### Tailnet access policy (2026-12-08)
+
+`jia-iphone-duo` can initiate Tailscale connections only to the `immich` node.
+Its grant covers both Tailscale address families and all ports on that node.
+The three grants for peer, subnet, and exit-node access use
+`ipset:home-admin-devices` as their source. It contains the IPv4 and IPv6
+addresses of the six devices that retain those permissions. Update the set
+when adding an administrator device or when one of those addresses changes.
+
+Tailscale accepted the policy after running 14 tests with 68 assertions. The
+tests cover Immich access, denial of other peers and representative subnet and
+exit-node destinations from the restricted iPhone, and continued access for
+the six administrator devices. These checks evaluate the tailnet policy.
+Direct connections over the local Wi-Fi follow the LAN rules.
 
 ## AdGuardHome, Unbound, And Family Routes
 
