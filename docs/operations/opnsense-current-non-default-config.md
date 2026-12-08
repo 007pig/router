@@ -759,7 +759,7 @@ Rules [new] global/floating:
 WAN:
   block logged direct WAN IPv6 TCP/443 to ADGUARD_HTTPS_V6
   block logged direct WAN IPv4 TCP/443 to ADGUARD_HTTPS_V4
-  pass WAN UDP/53 from WAN address with state cap rule label
+  pass out IPv4 UDP/53 from WAN address (max 1024 states, Disable reply-to)
   pass inbound IPv6 UDP/41641 to WAN address for Tailscale direct connectivity
 
 LAN:
@@ -786,6 +786,9 @@ TAILSCALE:
 
 Operationally important ordering:
 
+- The outbound WAN UDP/53 rule has **Disable reply-to** enabled. This
+  allows answers to router-originated queries to reach the local resolver.
+  [WAN DNS reply-loop repair](../network/wan-udp-dns-reply-loop-2026-11-23.md#repair-applied-on-2026-12-08).
 - WARP policy-routing rules are before the general LAN NAT66 pass rule.
 - The LAN NAT66 pass rule is before
   `Reject non-WARP LAN IPv6 internet (upstream PD not routed)`.
