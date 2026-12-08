@@ -486,6 +486,11 @@ Unbound:
     log-queries: no
     log-replies: no
   query forwarding:
+    default zone (.) uses four explicit forwarders on port 53:
+      Cloudflare 1.1.1.1 via direct WAN IPv4
+      Cloudflare 1.0.0.1 via WARP IPv4
+      Google Public DNS 8.8.8.8 via direct WAN IPv4
+      Quad9 2620:fe::10 via direct WAN IPv6 (no threat blocking)
     localdomain -> 127.0.0.1:53053
     1.168.192.in-addr.arpa -> 127.0.0.1:53053
     0.a.f.4.7.4.f.d.d.a.8.c.1.e.d.f.ip6.arpa -> 127.0.0.1:53053
@@ -527,6 +532,26 @@ AdGuardHome remains the client-facing port-53 listener. Unbound remains on port
 5353. Dnsmasq is not the primary DNS listener for LAN clients; it is the DHCP
 server, a local DNS connector for DHCP-registered names, and the managed-alias
 resolver for the WARP exclusion domains forwarded by Unbound.
+
+On 2026-12-08, the Unbound **Use System Nameservers** setting was replaced
+with the four explicit default addresses above. OPNsense system DNS still
+uses the original Cloudflare pair. The new Google and Quad9 addresses
+passed direct UDP and TCP probes, including signed DNS data and Taobao A
+and AAAA queries. Quad9 uses the router's native upstream IPv6 path, which
+does not depend on WAN IPv4 or WARP. All paths share the Connect Box and
+the physical internet connection.
+[OPNsense Query Forwarding](https://docs.opnsense.org/manual/unbound.html#query-forwarding),
+[Quad9 service addresses](https://docs.quad9.net/services/#99910-no-threat-blocking).
+
+The saved configuration was backed up at
+`/conf/config.xml.pre-unbound-diverse-forwarders-20261208-202753`. Native
+generation and `unbound-checkconf` succeeded. The cache-preserving
+reload exited during Python DNSBL module initialization at 20:29:20 UTC.
+`configctl unbound restart` restored service at 20:30:01 UTC with all four
+upstreams. The running service had recent RTT samples for both new
+upstreams and all 25 original named forwarding zones. A signed public DNS
+answer had the AD bit set, the Mac's LAN name resolved over both address
+families, and Taobao HTTPS returned 200 using both IPv4 and IPv6.
 
 On 2026-10-24, at the user's request, SERVFAIL and detailed DNSSEC validation
 failure logging were enabled persistently through the native Unbound model.

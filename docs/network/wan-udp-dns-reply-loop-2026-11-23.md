@@ -80,6 +80,26 @@ failures seen by the Mac. Which upstream attempts failed at 19:43 and why
 the working WARP-routed path did not supply an answer at that time remain
 unverified. Diagnostics were read-only.
 
+### Mac resolver cross-check
+
+The Mac's `mDNSResponder` log shows that it retransmitted the initial A and
+AAAA queries at 19:43:42. At 19:43:43 the replies received from Tailscale's
+`100.100.100.100` had RCODE `NOERROR` and zero answer records. At 19:45:46,
+the Mac received `SERVFAIL` for both record types from both Tailscale DNS
+listeners. This aligns with the upstream timeout and the cached failures
+in the router logs. A direct WAN probe for this exact name reproduced the
+reply loop at 19:49. The per-query logs leave the original public upstream
+attempts and the reason `1.0.0.1` could not cover them unresolved.
+
+A later Mac lookup at 20:14:56 sent A and AAAA queries to `100.100.100.100`.
+Within about 30 ms, the Mac received `NOERROR` with eight IPv4 and two IPv6
+addresses. AdGuardHome recorded positive A and AAAA replies to the Mac at
+the same time, and Unbound had no new `SERVFAIL` entries through 20:17:27
+after the 20:02 firewall repair. Immediate retests of both WAN and WARP DNS
+paths succeeded for this name, and HTTPS from the Mac returned 200 over
+both address families. These records establish successful system DNS for
+the 20:14:56 lookup. The result of any browser-specific lookup is unknown.
+
 ### Firewall rule follow-up on 2026-12-08
 
 On OPNsense `26.7.10p2`, the saved `Codex WAN UDP/53 state cap` rule is a
@@ -147,3 +167,56 @@ address families, and its direct IPv4 and IPv6 HTTPS requests each
 returned HTTP 200. Unbound's default-zone infrastructure cache also
 recorded a new UDP response time for `1.1.1.1` with an RTO of 1432 ms,
 down from 120 seconds during the failure.
+
+## Historical Unbound failure counts
+
+The audit used the 16 daily resolver logs from 2026-11-23 through the
+2026-12-08 20:02:16 UTC repair. There were 8,514 Unbound `SERVFAIL` log
+entries across 1,096 queried names. The default forwarding zone (`.`)
+accounted for 8,221 entries (96.6%). The counts describe log entries.
+Repeated requests and different record types for the same name can
+produce multiple entries, and routine successful replies were outside
+these resolver logs.
+
+| Failure logged before the repair | Entries |
+| --- | ---: |
+| Default zone had no usable forwarder | 6,636 |
+| Default-zone upstream timeout | 1,468 |
+| Default-zone upstream returned `SERVFAIL` | 100 |
+| Other default-zone messages | 17 |
+| Specific forwarding zones, DNSSEC proof checks, and other entries | 293 |
+
+Of the default-zone timeouts, 1,258 lines carried no upstream address, 208
+mentioned `1.0.0.1`, and two mentioned `127.0.0.1`. The list of forwarders
+was `1.1.1.1` via WAN and `1.0.0.1` via WARP. The log describes why the
+query failed or why no forwarder was eligible, and lacks a per-attempt
+packet trace. [Unbound failure logging](https://unbound.docs.nlnetlabs.nl/en/latest/manpages/unbound.conf.html#unbound-conf-log-servfail).
+
+Three bursts grouped by at most 60 seconds between default-zone failures
+accounted for 6,581 entries (77.3% of all logged failures). All timestamps
+below are UTC. The after-recovery column starts when both IPv4 gateway
+ICMP alarms had returned to normal and ends at the end of the burst.
+
+| Burst | Default-zone failures | After ICMP alarm recovery | Context |
+| --- | ---: | ---: | --- |
+| 2026-11-23 16:12:56–16:25:15 | 385 | 195 | Connect Box and WAN/WARP recovery. The WAN UDP reply loop was captured during this burst. |
+| 2026-12-04 13:55:59–14:10:47 | 2,800 | 647 | Immediately after an OPNsense boot, with WAN Ethernet renegotiations and both gateways recovering. |
+| 2026-12-04 14:56:47–15:08:55 | 3,396 | 2,371 | Within the power-loss recovery interval. The WAN UDP reply loop was reproduced in the follow-up. |
+
+The packet captures establish loss of the direct-WAN UDP forwarder, while
+the gateway and resolver evidence links the major bursts to periods when
+the WARP path also degraded or Unbound had no usable forwarder. The WAN
+rule reduced redundancy and could prolong DNS failure as the links
+recovered. ICMP recovery timestamps do not establish when UDP DNS recovered,
+and the counts cannot be assigned solely to the firewall rule.
+[November IPv4 outage](connect-box-ipv4-outage-2026-11-23.md),
+[December DNS recovery](post-power-loss-dns-2026-12-04.md),
+[Unbound timeout backoff](https://unbound.docs.nlnetlabs.nl/en/latest/reference/history/info-timeout-server-selection.html).
+
+At 20:09:49 on the repair date, Unbound had logged zero new `SERVFAIL`
+entries since the rule change. In the AdGuardHome log sample covering
+20:03:17–20:07:58, all 1,627 recorded replies had a DNS header and none
+had RCODE 2. The sample included 175 uncached requests sent to Unbound.
+The infrastructure cache showed both default forwarders responsive, with
+RTOs of 60 ms for `1.1.1.1` and 50 ms for `1.0.0.1`. This gives a short
+post-repair check with live traffic.
