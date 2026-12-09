@@ -76,6 +76,13 @@ Use `python3` for Python scripts if any are added or run.
   commands that modify firewall rules, aliases, services, files, or power state.
 - The Shelly can power-cycle the modem. Treat any `Switch.Set` command with
   `on=false` as an outage-causing operation.
+- Apply approved Unbound configuration changes only through the OPNsense GUI
+  **Apply** button or `/usr/local/sbin/configctl unbound restart`. This native
+  restart dumps and reloads the cache while `cacheflush` is off. Do not use
+  `unbound-control reload`, `unbound-control reload_keep_cache`, or
+  `service unbound reload`. OPNsense always loads its Python module, and a
+  reload after native config generation stopped Unbound on 2026-12-08. See
+  [DNS services](docs/operations/opnsense-current-non-default-config.md#applying-unbound-changes).
 
 ## Diagnostic Search Safety
 

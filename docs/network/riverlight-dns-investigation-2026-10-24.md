@@ -148,6 +148,12 @@ remaining TTL. Runtime `get_option` checks confirmed both new values. Comparing
 the saved configuration with the backup confirmed that only the two logging
 settings and normal configuration save metadata changed.
 
+> **Do not reuse this apply method.** The reload above worked on 2026-10-24.
+> On 2026-12-08, a `reload_keep_cache` after native config generation
+> stopped Unbound. Use `configctl unbound restart` instead. It keeps the cache
+> while `cacheflush` is off. See
+> [Applying Unbound changes](../operations/opnsense-current-non-default-config.md#applying-unbound-changes).
+
 A direct A query for `dnssec-failed.org` returned the expected SERVFAIL and
 produced this log entry at `2026-10-24T13:49:21Z`:
 
@@ -168,9 +174,10 @@ tail -n 1000 /var/log/resolver/latest.log | grep -i -E 'riverlight|servfail|vali
 ```
 
 Logs use UTC. To revert this logging change later, set the same two native
-model fields to `logservfail=0` and `valloglevel=0`, regenerate and validate the
-configuration, then use the same cache-preserving reload. Prefer this targeted
-reversal over restoring the whole backup if other configuration has changed.
+model fields to `logservfail=0` and `valloglevel=0`. Then apply them with the
+GUI **Apply** button or `/usr/local/sbin/configctl unbound restart`. Do not use
+`unbound-control reload` or `reload_keep_cache`. Prefer this targeted reversal
+over restoring the whole backup if other configuration has changed.
 
 Related configuration:
 [OPNsense Current Non-Default Configuration](../operations/opnsense-current-non-default-config.md#dns-services).

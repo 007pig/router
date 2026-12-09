@@ -553,6 +553,63 @@ upstreams and all 25 original named forwarding zones. A signed public DNS
 answer had the AD bit set, the Mac's LAN name resolved over both address
 families, and Taobao HTTPS returned 200 using both IPv4 and IPv6.
 
+### Applying Unbound changes
+
+Checked read-only on 2026-12-09 on OPNsense `26.7.10p2` with Unbound `1.26.2`:
+
+- **Python is always in the module chain.** In
+  `/usr/local/etc/inc/plugins.inc.d/unbound.inc`, `unbound_generate_config()`
+  sets `$module_config = 'python '` without a condition. The generated
+  `unbound.conf` loads `python-script: unbound-dnsbl/dnsbl_module.py`, which
+  is a relative path inside the chroot. The DNSBL list was empty
+  (`dnsbl.json` was 0 bytes).
+- **The statistics switch covers only the logger.** The **Enabled** switch in
+  the settings form on the Unbound overview reporting page (`general.stats`,
+  `/ui/unbound/overview`) creates or removes
+  `/var/unbound/data/stats`. `start.sh` starts `logger.py`, which writes
+  `unbound.duckdb`, only when that file exists. Turning off statistics does not
+  remove the Python module.
+- **Native generation replaces the module files.** Before rendering
+  templates, `unbound_generate_config()` deletes the `.py` files under
+  `/var/unbound/unbound-dnsbl/` and copies them again from
+  `/usr/local/opnsense/scripts/unbound-dnsbl/`. A test copy with the same PHP
+  `copy()` call produced a root-owned `0644` file, which the `unbound` user can
+  read.
+- **Template output does not reach the running chroot by itself.**
+  `dot.conf`, `access_lists.conf`, `domainoverrides.conf`, and
+  `safesearch.conf` render to `/usr/local/etc/unbound.opnsense.d/`. Only
+  `start.sh` copies them into `/var/unbound/etc/`. A reload does not apply
+  forwarding-zone or access-list changes.
+- **The native restart keeps the cache.** `configctl unbound restart` and the
+  GUI **Apply** button run `unbound_service_stop()` and then `start.sh`. With
+  `cacheflush=0`, the stop step dumps the cache to
+  `/var/unbound/cache.dump.gz` and `start.sh` reloads it. OPNsense does not
+  use `unbound-control reload`.
+
+Evidence from the two manual reloads:
+
+| Date (UTC) | Before the reload | Result |
+| --- | --- | --- |
+| 2026-10-24, about 13:49 | `configctl template reload OPNsense/Unbound/core` only | `reload_keep_cache` succeeded and kept the PID |
+| 2026-12-08 20:29:20 | Native generation at 20:28:43 and 20:29:20, including the module redeploy | `pythonmod: can't open file unbound-dnsbl/dnsbl_module.py for reading`, followed by `fatal error: failed to init modules`. Unbound stopped until `configctl unbound restart` at 20:30:00. |
+
+In the configd log, the second template generation and the reload both
+happened at 20:29:20. A reload that overlapped the delete-and-copy window
+would explain the missing file. This cause has not been confirmed, because
+reproducing it would interrupt DNS. The operating rule does not depend on it:
+
+```sh
+# Apply approved Unbound changes (keeps the cache while cacheflush=0)
+/usr/local/sbin/configctl unbound check
+/usr/local/sbin/configctl unbound restart
+```
+
+Do not use `unbound-control reload`, `unbound-control reload_keep_cache`, or
+`service unbound reload` on this router. During the short restart, AdGuardHome
+keeps answering from its optimistic cache. On 2026-12-09, Unbound itself
+answered only about 1.7% of its queries from cache, because AdGuardHome caches
+in front of it.
+
 On 2026-10-24, at the user's request, SERVFAIL and detailed DNSSEC validation
 failure logging were enabled persistently through the native Unbound model.
 The generated configuration passed validation and was applied with
