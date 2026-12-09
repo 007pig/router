@@ -625,6 +625,26 @@ If Unbound is ever made the only cache, change all of these together:
 
 That change would also remove the cache cover during Unbound restarts.
 
+### DNSSEC hardening
+
+The generated `advanced.conf` contains `harden-dnssec-stripped: no`, while
+Unbound's default is `yes`. The option governs zones covered by a trust
+anchor, which here is the root. When it is on, missing DNSSEC data or a
+DNSKEY that does not validate makes that zone bogus. When it is off, Unbound
+treats that zone as insecure and keeps resolving. Turning it off allows a
+downgrade attack that disables validation.
+[unbound.conf](https://unbound.docs.nlnetlabs.nl/en/latest/manpages/unbound.conf.html).
+
+**Decision, 2026-12-09:** keep it off. Resilience during an outage was the
+deciding criterion. If the root DNSKEY did not validate, for example because
+the clock was wrong after a reboot, turning the option on would make every
+lookup return `SERVFAIL`. With it off, Unbound keeps resolving without
+validation. In normal operation, validation still works: a signed answer had the AD bit set on 2026-12-08,
+and the query log marked 7,951 answers as secure in the 23.5 hours before the
+2026-12-09 review. None of the Dnsmasq-forwarded zones had a DS record, so the setting
+does not affect them.
+[Unbound statistics review](../network/unbound-stats-2026-12-09.md#harden-dnssec-stripped-no-keep-it-off).
+
 ### Applying Unbound changes
 
 Checked read-only on 2026-12-09 on OPNsense `26.7.10p2` with Unbound `1.26.2`:
