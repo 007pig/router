@@ -553,6 +553,78 @@ upstreams and all 25 original named forwarding zones. A signed public DNS
 answer had the AD bit set, the Mac's LAN name resolved over both address
 families, and Taobao HTTPS returned 200 using both IPv4 and IPv6.
 
+### Cache layers
+
+AdGuardHome and Unbound both cache answers. AdGuardHome is the effective
+cache. Unbound's cache hit rate is expected to stay low. Read-only settings and
+statistics from 2026-12-09 19:58 UTC cover the 23.5 hours since Unbound
+restarted on 2026-12-08 at 20:30:01 UTC:
+
+```text
+AdGuardHome:
+  cache_enabled: true
+  cache_size: 419430400
+  cache_optimistic: true
+  cache_optimistic_answer_ttl: 30s
+  cache_optimistic_max_age: 12h
+  upstream_dns: 127.0.0.1:5353
+  upstream_timeout: 10s
+
+Unbound:
+  msg-cache-size: 50m
+  rrset-cache-size: 4m (default)
+  cache-min-ttl: 60
+  prefetch: yes
+  serve-expired: yes
+  serve-expired-ttl: 86400
+  serve-expired-reply-ttl: 30
+  serve-expired-client-timeout: 1800
+```
+
+| Layer | Observation |
+| --- | --- |
+| AdGuardHome query log | 607,990 client queries: 67.3% answered from its cache, 24.6% filtered, and 51,282 not cached and sent to Unbound. Of those, about 30,000 were for `wpad.localdomain`, other names with the `.localdomain` suffix, or other local junk names. |
+| Unbound statistics | 174,766 queries, all from `127.0.0.1`. `num.cachehits` was 6.5%. The OPNsense Unbound query log recorded 1.7% as answered from cache, 97.8% as recursion, 92 prefetches, and 606 expired answers. |
+| Unbound answer TTLs | Of 163,725 recursive answers, 65.5% had a TTL of 60 seconds or less. |
+
+AdGuardHome caches each answer for the remaining TTL that Unbound returns, so
+both copies expire at about the same time. When AdGuardHome asks again,
+Unbound's copy has usually expired as well. Unbound prefetches only when a
+query arrives in the last 10% of a record's TTL, and AdGuardHome rarely asks
+during that window. Unbound received about 116,000 more queries than the
+AdGuardHome log shows as uncached. They are most likely background refreshes
+from the optimistic cache. This is inferred from the difference in counts and
+has not been traced query by query.
+
+**Decision, 2026-12-09:** keep both cache layers. The only criterion that
+counted was resilience during an outage. Approved Unbound changes are applied
+with a restart, as described in
+[Applying Unbound changes](#applying-unbound-changes). While Unbound restarts
+or is down, AdGuardHome's optimistic cache keeps answering for names clients
+have already looked up. That cover was available during the 41-second
+Unbound outage on 2026-12-08. Making Unbound the only cache would give up
+that cover.
+
+How to read the statistics:
+
+- Judge cache effectiveness from the share of AdGuardHome replies served from
+  cache, not from Unbound's `num.cachehits`.
+- Judge Unbound health from SERVFAIL log entries, upstream timeouts in
+  `dump_infra`, `requestlist.exceeded`, `requestlist.overwritten`, and
+  `num.queries_discard_timeout`.
+
+If Unbound is ever made the only cache, change all of these together:
+
+1. Turn off the AdGuardHome cache (`cache_enabled: false`).
+2. Raise `rrset-cache-size` to about twice `msg-cache-size`, for example
+   `100m` with the current `50m` message cache. Today's 4 MB rrset cache is
+   adequate only because Unbound holds little data (1,317 rrsets were live on
+   2026-12-09).
+3. Set `serve-expired-client-timeout` to `0`, so expired data is answered
+   immediately as it is today with AdGuardHome's optimistic cache.
+
+That change would also remove the cache cover during Unbound restarts.
+
 ### Applying Unbound changes
 
 Checked read-only on 2026-12-09 on OPNsense `26.7.10p2` with Unbound `1.26.2`:
