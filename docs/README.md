@@ -7,6 +7,7 @@ operations, and cable modem behavior.
 
 ## Network
 
+- [freegamehost.xyz Blocked by Zenarmor (2026-12-11)](network/freegamehost-zenarmor-block-2026-12-11.md)
 - [Unbound Statistics Review (2026-12-09)](network/unbound-stats-2026-12-09.md)
 - [DNS Recovery After Power Loss (2026-12-04)](network/post-power-loss-dns-2026-12-04.md)
 - [Uncommon Domain DNS Sample (2026-10-24)](network/uncommon-dns-sample-2026-10-24.md)
